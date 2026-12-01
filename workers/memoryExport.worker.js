@@ -64,12 +64,16 @@ const start = async () => {
       if (!job.data.ownerId) {
         throw new Error("export job is missing an owner");
       }
+      await job.updateProgress(10);
       const memories = await Memory.find({ ownerId: job.data.ownerId }).lean();
+      await job.updateProgress(75);
       const fileName = `memories-${job.id}.json`;
+      await job.updateProgress(90);
       await writeFile(
         resolve(exportDirectory, fileName),
         JSON.stringify(memories, null, 2),
       );
+      await job.updateProgress(100);
       return { fileName, count: memories.length };
     },
     {

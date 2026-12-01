@@ -22,7 +22,7 @@ export const getMemoryExport = async (req, res) => {
   }
 
   const state = await job.getState();
-  const response = { jobId: job.id, state };
+  const response = { jobId: job.id, state, progress: job.progress };
   if (state === "completed") {
     response.downloadUrl = `/api/v1/memories/exports/${job.id}/download`;
   }
