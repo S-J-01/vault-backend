@@ -1,5 +1,8 @@
-import { mkdir, readdir, stat, unlink, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdir, readdir, rename, stat, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { Worker } from "bullmq";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
@@ -13,6 +16,7 @@ dotenv.config();
 
 const redisUrl = new URL(process.env.REDIS_URL || "redis://127.0.0.1:6379");
 const exportDirectory = resolve("exports");
+const exportBatchSize = 500;
 
 const cleanupExpiredExports = async () => {
   const cutoff = Date.now() - memoryExportRetentionMs;
@@ -20,7 +24,7 @@ const cleanupExpiredExports = async () => {
   let removedCount = 0;
 
   for (const fileName of files) {
-    const match = /^memories-(.+)\.json$/.exec(fileName);
+    const match = /^memories-(.+)\.json(\.tmp)?$/.exec(fileName);
     if (!match) {
       continue;
     }
@@ -32,10 +36,16 @@ const cleanupExpiredExports = async () => {
     }
 
     const job = await memoryExportQueue.getJob(match[1]);
-    if (job && (await job.getState()) !== "completed") {
+    const state = job ? await job.getState() : undefined;
+    if (match[2]) {
+      if (state === "active") {
+        continue;
+      }
+    } else if (
+      ["active", "waiting", "delayed", "waiting-children"].includes(state)
+    ) {
       continue;
-    }
-    if (job) {
+    } else if (state === "completed") {
       await job.remove();
     }
     await unlink(filePath);
@@ -65,16 +75,50 @@ const start = async () => {
         throw new Error("export job is missing an owner");
       }
       await job.updateProgress(10);
-      const memories = await Memory.find({ ownerId: job.data.ownerId }).lean();
-      await job.updateProgress(75);
+      const filter = { ownerId: job.data.ownerId };
+      const total = await Memory.countDocuments(filter);
+      const cursor = Memory.find(filter)
+        .lean()
+        .cursor({ batchSize: exportBatchSize });
+      const temporaryFileName = `memories-${job.id}.json.tmp`;
       const fileName = `memories-${job.id}.json`;
-      await job.updateProgress(90);
-      await writeFile(
-        resolve(exportDirectory, fileName),
-        JSON.stringify(memories, null, 2),
-      );
+      const temporaryFilePath = resolve(exportDirectory, temporaryFileName);
+      const filePath = resolve(exportDirectory, fileName);
+      let processed = 0;
+
+      const serializeMemories = async function* () {
+        yield "[";
+        try {
+          for await (const memory of cursor) {
+            yield `${processed === 0 ? "" : ","}${JSON.stringify(memory)}`;
+            processed += 1;
+            if (processed % exportBatchSize === 0 || processed === total) {
+              const progress = Math.min(
+                90,
+                10 + Math.floor((processed / Math.max(total, processed)) * 80),
+              );
+              await job.updateProgress(progress);
+            }
+          }
+        } finally {
+          await cursor.close();
+        }
+        yield "]";
+      };
+
+      try {
+        await pipeline(
+          Readable.from(serializeMemories()),
+          createWriteStream(temporaryFilePath),
+        );
+        await job.updateProgress(90);
+        await rename(temporaryFilePath, filePath);
+      } catch (error) {
+        await unlink(temporaryFilePath).catch(() => {});
+        throw error;
+      }
       await job.updateProgress(100);
-      return { fileName, count: memories.length };
+      return { fileName, count: processed };
     },
     {
       connection: {
