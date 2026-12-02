@@ -8,6 +8,10 @@ const exportDirectory = resolve("exports");
 export const createMemoryExport = async (req, res) => {
   const job = await memoryExportQueue.add("create", {
     ownerId: req.user.id,
+  }, {
+    deduplication: {
+      id: `memory-export:${req.user.id}`,
+    },
   });
   res.status(202).json({
     jobId: job.id,
