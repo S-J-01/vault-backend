@@ -32,6 +32,7 @@ const toMemory = (item, ownerId) => {
     return null;
   }
   const parsedDate = item.date ? new Date(item.date) : new Date();
+  const parsedRemindedAt = item.remindedAt ? new Date(item.remindedAt) : null;
   return {
     ownerId,
     title,
@@ -41,6 +42,10 @@ const toMemory = (item, ownerId) => {
       ? item.tags.filter((tag) => typeof tag === "string")
       : [],
     date: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
+    remindedAt:
+      parsedRemindedAt && !Number.isNaN(parsedRemindedAt.getTime())
+        ? parsedRemindedAt
+        : null,
   };
 };
 

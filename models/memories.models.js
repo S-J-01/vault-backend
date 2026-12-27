@@ -28,6 +28,12 @@ const memoriesSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  remindedAt: {
+    type: Date,
+    default: null,
+  },
 });
+
+memoriesSchema.index({ date: 1, remindedAt: 1 });
 
 export const Memory = mongoose.model("Memory", memoriesSchema);
