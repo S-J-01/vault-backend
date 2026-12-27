@@ -16,12 +16,18 @@ import {
   getMemoryExport,
   downloadMemoryExport,
 } from "../controllers/memoryExports.controllers.js";
+import {
+  createMemoryImport,
+  getMemoryImport,
+} from "../controllers/memoryImports.controllers.js";
 
 export const router = Router();
 
 router.use(requireAuth);
 router.use(memoriesRateLimit);
 
+router.post("/imports", asyncHandler(createMemoryImport));
+router.get("/imports/:jobId", asyncHandler(getMemoryImport));
 router.post("/exports", asyncHandler(createMemoryExport));
 router.get("/exports/:jobId/download", asyncHandler(downloadMemoryExport));
 router.get("/exports/:jobId", asyncHandler(getMemoryExport));

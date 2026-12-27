@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "migrate:memory-owners": "node scripts/migrateMemoryOwners.js",
-    "worker": "node workers/memoryExport.worker.js",
+    "worker": "node workers/index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
