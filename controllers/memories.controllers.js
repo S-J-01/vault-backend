@@ -1,8 +1,9 @@
 import { Memory } from "../models/memories.models.js";
 import { HttpError } from "../middleware/errorHandler.js";
+import { enqueueMemoryTagCleanup } from "../queues/memoryTagCleanup.queue.js";
 
 export const createMemory = async (req, res) => {
-  await Memory.create({
+  const memory = await Memory.create({
     ownerId: req.user.id,
     title: req.body.title,
     type: req.body.type,
@@ -10,6 +11,7 @@ export const createMemory = async (req, res) => {
     tags: req.body.tags,
     date: req.body.date,
   });
+  await enqueueMemoryTagCleanup(memory._id, memory.ownerId);
   res.status(200).json({ message: "memory created successfully" });
 };
 
@@ -51,7 +53,11 @@ export const updateMemory = async (req, res) => {
     throw new HttpError(404, "memory not found");
   }
   memory.title = req.body.title;
+  if (Array.isArray(req.body.tags)) {
+    memory.tags = req.body.tags;
+  }
   await memory.save();
+  await enqueueMemoryTagCleanup(memory._id, memory.ownerId);
   res.status(200).json({ message: "memory title updated" });
 };
 
